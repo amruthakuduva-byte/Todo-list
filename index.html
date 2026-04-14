@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Today's Overview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #ebe8e3;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Sans', -apple-system, sans-serif;
+    user-select: none;
+  }
+
+  .card {
+    background: #faf9f7;
+    border-radius: 22px;
+    width: 310px;
+    padding: 22px 20px 26px;
+    box-shadow:
+      0 1px 2px rgba(0,0,0,0.04),
+      0 4px 16px rgba(0,0,0,0.07),
+      0 12px 32px rgba(0,0,0,0.05);
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+  }
+
+  .card-title {
+    font-size: 18px;
+    font-weight: 500;
+    color: #111;
+    letter-spacing: -0.02em;
+  }
+
+  .card-emoji {
+    width: 34px; height: 34px;
+    background: #f0ede8;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    cursor: default;
+    border: none;
+    flex-shrink: 0;
+  }
+
+  .section-label {
+    font-size: 10.5px;
+    font-weight: 500;
+    color: #b0aca7;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    margin: 14px 0 6px 2px;
+  }
+
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 2px;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .item-cb {
+    flex-shrink: 0;
+    width: 19px; height: 19px;
+    border: 1.5px solid #ccc9c4;
+    border-radius: 5px;
+    background: none;
+    cursor: pointer;
+    position: relative;
+    transition: border-color 0.2s, background 0.2s;
+    align-self: center;
+  }
+  .item-cb:hover { border-color: #999; }
+  .item-cb.checked {
+    background: #1a1a1a;
+    border-color: #1a1a1a;
+  }
+  .item-cb.checked::after {
+    content: '';
+    position: absolute;
+    top: 3.5px; left: 3px;
+    width: 10px; height: 5.5px;
+    border-left: 1.7px solid #fff;
+    border-bottom: 1.7px solid #fff;
+    transform: rotate(-45deg);
+  }
+
+  .item-label {
+    font-size: 14.5px;
+    font-weight: 300;
+    letter-spacing: -0.01em;
+    color: #1a1a1a;
+    line-height: 1;
+    white-space: nowrap;
+    position: relative;
+    z-index: 2;
+    transition: color 0.4s;
+  }
+  .item-label.is-checked { color: #c4c0bb; }
+
+  .ch {
+    display: inline-block;
+    transform-origin: center center;
+    will-change: transform, opacity;
+  }
+
+  /* SVG overlay — covers the label for wave strike drawing */
+  .wl-svg {
+    position: fixed;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 3;
+  }
+  .strike-path {
+    stroke: #8a8680;
+    stroke-width: 1px;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">Today's Overview</span>
+    <div class="card-emoji">😍</div>
+  </div>
+
+  <div class="items-group">
+    <div class="section-label">To do</div>
+
+    <div class="item">
+      <div class="item-cb"></div>
+      <span class="item-label" data-text="Morning workout"></span>
+    </div>
+
+    <div class="item">
+      <div class="item-cb"></div>
+      <span class="item-label" data-text="Read for 20 mins"></span>
+    </div>
+
+    <div class="item">
+      <div class="item-cb"></div>
+      <span class="item-label" data-text="Drink water"></span>
+    </div>
+
+    <div class="item">
+      <div class="item-cb"></div>
+      <span class="item-label" data-text="Evening walk"></span>
+    </div>
+
+    <div class="item">
+      <div class="item-cb"></div>
+      <span class="item-label" data-text="Team standup"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ── Wave physics ─────────────────────────── */
+class Wave {
+  constructor(originX, amp, { speed = 145, omega = 9.5, damp = 2.0 } = {}) {
+    this.ox = originX; this.amp = amp;
+    this.speed = speed; this.omega = omega; this.damp = damp;
+    this.t0 = performance.now() / 1000; this.dead = false;
+  }
+  y(x) {
+    const t = performance.now() / 1000 - this.t0;
+    const dist = Math.abs(x - this.ox);
+    const arr = dist / this.speed;
+    if (t < arr) return 0;
+    const lt = t - arr;
+    const dec = Math.exp(-this.damp * lt);
+    if (dec < 0.0015) { this.dead = true; return 0; }
+    return this.amp * dec * Math.sin(this.omega * lt) * Math.min(1, lt / 0.06);
+  }
+}
+
+/* ── Ambient undulation ───────────────────── */
+function ambientY(x, t) {
+  return (
+    Math.sin(x * 0.009 + t * 0.28) * 0.6 +
+    Math.sin(x * 0.013 - t * 0.38) * 0.5 +
+    Math.cos(x * 0.006 + t * 0.18) * 0.4
+  ) * 1.3;
+}
+
+function totalY(x, waves, t) {
+  let s = ambientY(x, t);
+  for (const w of waves) s += w.y(x);
+  return s;
+}
+
+function slopeAt(x, waves, t) {
+  return (totalY(x + 5, waves, t) - totalY(x - 5, waves, t)) / 10;
+}
+
+function causticOp(dy) {
+  return Math.max(0.3, Math.min(1.0, 0.72 + (dy / 12) * 0.28));
+}
+
+/* ── Build per-item state ─────────────────── */
+const items = [];
+
+document.querySelectorAll('.item').forEach(itemEl => {
+  const cbEl    = itemEl.querySelector('.item-cb');
+  const labelEl = itemEl.querySelector('.item-label');
+  const text    = labelEl.dataset.text;
+
+  labelEl.innerHTML = [...text].map(c =>
+    `<span class="ch">${c === ' ' ? '\u00a0' : c}</span>`
+  ).join('');
+
+  // Per-item SVG with a strike path
+  const svg        = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const strikePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  strikePath.classList.add('strike-path');
+  svg.classList.add('wl-svg');
+  svg.appendChild(strikePath);
+  document.body.appendChild(svg);
+
+  const state = {
+    cbEl, labelEl, svg, strikePath,
+    waves: [], chars: [],
+    checked: false,
+    // strike animation
+    checkWaveOx: null,
+    checkWaveT0: null,
+    checkWaveSpeed: 140,
+    strikeDone: false,
+    // layout
+    labelLeft: 0, labelRight: 0, midY: 0,
+    svgLeft: 0, svgTop: 0
+  };
+  items.push(state);
+
+  cbEl.addEventListener('click', e => {
+    e.stopPropagation();
+    state.checked = !state.checked;
+    cbEl.classList.toggle('checked', state.checked);
+    labelEl.classList.toggle('is-checked', state.checked);
+
+    const r  = cbEl.getBoundingClientRect();
+    const ox = r.right + 6;
+    state.waves.push(new Wave(ox, 9, { speed: 140, omega: 9.5, damp: 1.85 }));
+
+    if (state.checked) {
+      state.checkWaveOx = ox;
+      state.checkWaveT0 = performance.now() / 1000;
+      state.strikeDone  = false;
+    } else {
+      state.checkWaveOx = null;
+      state.strikeDone  = false;
+      strikePath.setAttribute('d', '');
+    }
+  });
+
+  let hT = 0, hX = 0;
+  labelEl.addEventListener('mousemove', e => {
+    const now = performance.now();
+    if (now - hT < 80 || Math.abs(e.clientX - hX) < 10) return;
+    hT = now; hX = e.clientX;
+    state.waves.push(new Wave(e.clientX, 2.0, { speed: 110, omega: 13, damp: 4.2 }));
+  });
+});
+
+/* ── Measure positions ────────────────────── */
+function measureAll() {
+  items.forEach(state => {
+    state.chars = [...state.labelEl.querySelectorAll('.ch')].map(el => {
+      const r = el.getBoundingClientRect();
+      return { el, cx: r.left + r.width / 2 };
+    });
+
+    const lr = state.labelEl.getBoundingClientRect();
+
+    state.labelLeft  = lr.left;
+    state.labelRight = lr.right;
+    // midY in SVG space = half the label height (SVG top aligns to label top)
+    state.midY   = lr.height / 2 - 0.5;
+    state.svgLeft = lr.left;
+    state.svgTop  = lr.top;
+
+    Object.assign(state.svg.style, {
+      left:   lr.left + 'px',
+      top:    lr.top  + 'px',
+      width:  lr.width + 'px',
+      height: lr.height + 'px',
+    });
+    state.svg.setAttribute('viewBox', `0 0 ${lr.width} ${lr.height}`);
+  });
+}
+
+document.fonts.ready.then(() => {
+  measureAll();
+  requestAnimationFrame(loop);
+});
+window.addEventListener('resize', measureAll);
+
+/* ── Animation loop ───────────────────────── */
+function loop() {
+  const t = performance.now() / 1000;
+
+  items.forEach(state => {
+    state.waves = state.waves.filter(w => !w.dead);
+    const { chars, waves, strikePath } = state;
+    if (!chars.length) return;
+
+    // ── Letters ──────────────────────────────
+    chars.forEach(({ el, cx }) => {
+      const dy  = totalY(cx, waves, t);
+      const slp = slopeAt(cx, waves, t);
+      const rot = Math.atan2(slp, 1) * (180 / Math.PI) * 0.45;
+      el.style.transform = `translateY(${(-dy).toFixed(2)}px) rotate(${rot.toFixed(2)}deg)`;
+      if (!state.checked) el.style.opacity = causticOp(dy).toFixed(3);
+    });
+
+    // ── Wavy strikethrough ────────────────────
+    if (state.checked || state.strikeDone) {
+      // Determine how far the wavefront has traveled
+      let drawUpTo = state.labelRight; // default: full width when strikeDone
+      if (!state.strikeDone && state.checkWaveOx !== null) {
+        const elapsed   = t - state.checkWaveT0;
+        const wavefront = state.checkWaveOx + elapsed * state.checkWaveSpeed;
+        drawUpTo = Math.min(wavefront, state.labelRight);
+        if (wavefront >= state.labelRight) state.strikeDone = true;
+      }
+
+      // Build SVG path sampling totalY along the label midline
+      const xStart = state.labelLeft;
+      const xEnd   = drawUpTo;
+      const labelW = state.labelRight - state.labelLeft;
+
+      if (xEnd > xStart && labelW > 0) {
+        const STEPS = Math.max(2, Math.round(((xEnd - xStart) / labelW) * 60));
+        let d = '';
+        for (let i = 0; i <= STEPS; i++) {
+          const wx = xStart + (xEnd - xStart) * i / STEPS;
+          // SVG x is relative to label left
+          const sx = (wx - state.svgLeft).toFixed(1);
+          // displacement: letters go up when dy > 0, so subtract from midY
+          const dy = totalY(wx, waves, t);
+          const sy = (state.midY - dy).toFixed(2);
+          d += (i === 0 ? 'M' : ' L') + ` ${sx} ${sy}`;
+        }
+        strikePath.setAttribute('d', d);
+      }
+    }
+  });
+
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
